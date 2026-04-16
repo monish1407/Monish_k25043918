@@ -1,0 +1,422 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Wealth vs Education — Global Analysis</title>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/d3/7.8.5/d3.min.js"></script>
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: 'Segoe UI', system-ui, sans-serif;
+      background: #f0ede8; color: #2d2d2d;
+      height: 100vh; display: flex; flex-direction: column; overflow: hidden;
+    }
+    header {
+      background: #1a1a2e; color: #fff;
+      padding: 13px 26px; display: flex; align-items: center; gap: 18px; flex-shrink: 0;
+    }
+    .badge { background:#e8a838; color:#1a1a2e; font-size:0.63rem; font-weight:800; letter-spacing:0.07em; padding:3px 8px; border-radius:3px; white-space:nowrap; flex-shrink:0; }
+    .hdr-titles h1 { font-size:1.1rem; font-weight:700; }
+    .hdr-titles p  { font-size:0.72rem; color:#8a93b8; margin-top:2px; }
+    .hdr-right { margin-left:auto; font-size:0.68rem; color:#5a6380; text-align:right; line-height:1.55; }
+    .app { display:flex; flex:1; overflow:hidden; }
+    .sidebar {
+      width:222px; background:#fff; border-right:1px solid #e0ddd8;
+      padding:12px 13px; overflow-y:auto; flex-shrink:0;
+      display:flex; flex-direction:column; gap:14px;
+    }
+    .sb h3 { font-size:0.62rem; font-weight:700; text-transform:uppercase; letter-spacing:0.09em; color:#bbb; margin-bottom:6px; }
+    .search-wrap { position:relative; }
+    .search-wrap input { width:100%; padding:6px 10px 6px 27px; border:1px solid #ddd; border-radius:6px; font-size:0.81rem; background:#fafafa; outline:none; }
+    .search-wrap input:focus { border-color:#1a1a2e; }
+    .search-wrap svg { position:absolute; left:8px; top:50%; transform:translateY(-50%); pointer-events:none; }
+    .leg-item { display:flex; align-items:center; gap:7px; padding:5px 6px; border-radius:5px; cursor:pointer; transition:background .12s; font-size:0.82rem; user-select:none; }
+    .leg-item:hover { background:#f4f2ee; }
+    .leg-item.muted { opacity:.25; }
+    .leg-dot { width:10px; height:10px; border-radius:50%; flex-shrink:0; }
+    .leg-ct { margin-left:auto; font-size:0.68rem; color:#ccc; }
+    .sl-row { display:flex; flex-direction:column; gap:3px; }
+    .sl-row label { font-size:0.77rem; color:#666; display:flex; justify-content:space-between; }
+    .sl-row label span { font-weight:700; color:#1a1a2e; }
+    input[type=range] { width:100%; accent-color:#1a1a2e; cursor:pointer; }
+    select { width:100%; padding:6px 8px; border:1px solid #ddd; border-radius:6px; font-size:0.8rem; background:#fafafa; outline:none; cursor:pointer; }
+    .tog-row { display:flex; align-items:center; justify-content:space-between; font-size:0.81rem; color:#444; }
+    .tog { width:32px; height:17px; border-radius:9px; background:#ccc; position:relative; cursor:pointer; transition:background .2s; flex-shrink:0; }
+    .tog.on { background:#1a1a2e; }
+    .tog::after { content:''; position:absolute; top:2px; left:2px; width:13px; height:13px; border-radius:50%; background:#fff; transition:transform .2s; }
+    .tog.on::after { transform:translateX(15px); }
+    .mode-btns { display:flex; gap:5px; }
+    .mbtn { flex:1; padding:5px 0; border-radius:5px; border:1px solid #ddd; background:#fff; font-size:0.73rem; cursor:pointer; text-align:center; transition:all .13s; color:#555; }
+    .mbtn.active { background:#1a1a2e; color:#fff; border-color:#1a1a2e; }
+    .mbtn:hover:not(.active) { border-color:#1a1a2e; }
+    .stat-grid { display:grid; grid-template-columns:1fr 1fr; gap:5px; }
+    .sc { background:#f7f5f1; border-radius:5px; padding:7px 9px; }
+    .sc .sl { font-size:0.6rem; color:#bbb; margin-bottom:1px; }
+    .sc .sv { font-size:1rem; font-weight:800; color:#1a1a2e; }
+    .sc .ss { font-size:0.58rem; color:#ccc; margin-top:1px; }
+    .sc.wide { grid-column:1/-1; }
+    .reset-btn { width:100%; padding:7px; border-radius:6px; border:1px solid #e8a838; background:#fff; color:#b07d10; font-size:0.78rem; cursor:pointer; transition:all .14s; }
+    .reset-btn:hover { background:#e8a838; color:#fff; }
+    .main { flex:1; display:flex; flex-direction:column; overflow:hidden; }
+    .toolbar { background:#faf9f7; border-bottom:1px solid #e0ddd8; padding:7px 18px; display:flex; align-items:center; gap:8px; flex-shrink:0; font-size:0.72rem; color:#999; }
+    .tb-right { margin-left:auto; }
+    #chart-wrap { flex:1; position:relative; overflow:hidden; }
+    svg#chart { width:100%; height:100%; display:block; }
+    .grid line { stroke:#ebe9e4; }
+    .grid path { stroke:none; }
+    .tick text { font-size:10.5px; fill:#aaa; font-family:'Segoe UI',system-ui,sans-serif; }
+    .ax-lbl { font-size:11.5px; fill:#777; font-family:'Segoe UI',system-ui,sans-serif; }
+    .dot { transition:opacity .15s; cursor:pointer; }
+    #tooltip {
+      position:fixed; pointer-events:none; background:#1a1a2e; color:#fff;
+      border-radius:8px; padding:10px 13px; font-size:0.76rem; line-height:1.6;
+      box-shadow:0 8px 26px rgba(0,0,0,.3); max-width:205px; z-index:999;
+      opacity:0; transition:opacity .11s;
+    }
+    #tooltip strong { font-size:0.86rem; display:block; margin-bottom:2px; }
+    #tooltip .tc { font-size:0.67rem; opacity:.55; margin-bottom:5px; }
+    #tooltip .tr { display:flex; justify-content:space-between; gap:9px; }
+    #tooltip .tv { font-weight:700; color:#e8c56a; }
+    #tooltip .tg { margin-top:5px; padding-top:5px; border-top:1px solid rgba(255,255,255,.14); font-size:0.68rem; opacity:.85; }
+    footer { background:#1a1a2e; color:#4a536e; font-size:0.65rem; padding:6px 20px; display:flex; gap:16px; align-items:center; flex-shrink:0; }
+    footer b { color:#7a85a8; }
+  </style>
+</head>
+<body>
+
+<header>
+  <div class="badge">7CCSMSDV · Part 3</div>
+  <div class="hdr-titles">
+    <h1>Wealth (IWI) vs Education Outcomes — 109 Countries</h1>
+    <p>Analysing the relationship between national wealth and educational performance across continents</p>
+  </div>
+  <div class="hdr-right">X: Mean IWI Score · Y: Literacy Rate / Primary Completion<br>Secondary Enrolment / Tertiary Enrolment · Size: Gov. Ed. Spend % GDP</div>
+</header>
+
+<div class="app">
+<aside class="sidebar">
+
+  <div class="sb">
+    <h3>Search Country</h3>
+    <div class="search-wrap">
+      <svg width="12" height="12" viewBox="0 0 12 12"><circle cx="5" cy="5" r="3.5" stroke="#ccc" stroke-width="1.5" fill="none"/><line x1="7.5" y1="7.5" x2="11" y2="11" stroke="#ccc" stroke-width="1.5" stroke-linecap="round"/></svg>
+      <input id="searchBox" type="text" placeholder="e.g. Cuba, Nigeria…"/>
+    </div>
+  </div>
+
+  <div class="sb">
+    <h3>View Mode</h3>
+    <div class="mode-btns">
+      <button class="mbtn active" id="btn-scatter">Scatter</button>
+      <button class="mbtn" id="btn-residual">Policy Gap</button>
+    </div>
+  </div>
+
+  <div class="sb">
+    <h3>Continents</h3>
+    <div id="legend"></div>
+  </div>
+
+  <div class="sb">
+    <h3>IWI Wealth Filter</h3>
+    <div class="sl-row">
+      <label>Min IWI: <span id="lbl-min">0</span></label>
+      <input type="range" id="sl-min" min="0" max="100" value="0"/>
+    </div>
+    <div class="sl-row" style="margin-top:5px">
+      <label>Max IWI: <span id="lbl-max">100</span></label>
+      <input type="range" id="sl-max" min="0" max="100" value="100"/>
+    </div>
+  </div>
+
+  <div class="sb">
+    <h3>Y-Axis Metric</h3>
+    <select id="yMetric">
+      <option value="literacy">Literacy Rate — Adult Total (%)</option>
+      <option value="enrolSecondary">School Enrolment — Secondary (%)</option>
+      <option value="enrolTertiary">School Enrolment — Tertiary (%)</option>
+      <option value="completion">School Enrolment — Primary (%)</option>
+    </select>
+  </div>
+
+  <div class="sb">
+    <div class="tog-row"><span>OLS Trend line</span><div class="tog on" id="tog-trend"></div></div>
+    <div class="tog-row" style="margin-top:7px"><span>Size = Gov. Spend</span><div class="tog on" id="tog-size"></div></div>
+  </div>
+
+  <div class="sb">
+    <h3>Selection Stats</h3>
+    <div class="stat-grid">
+      <div class="sc wide"><div class="sl">Countries shown</div><div class="sv" id="st-n">—</div></div>
+      <div class="sc"><div class="sl">Avg metric</div><div class="sv" id="st-lit">—</div><div class="ss" id="st-lit-r"></div></div>
+      <div class="sc"><div class="sl">Avg IWI</div><div class="sv" id="st-iwi">—</div><div class="ss" id="st-iwi-r"></div></div>
+      <div class="sc wide"><div class="sl">Pearson r (IWI ↔ metric)</div><div class="sv" id="st-r">—</div><div class="ss">closer to 1 = stronger positive link</div></div>
+    </div>
+  </div>
+
+  <button class="reset-btn" id="resetBtn">↺ Reset All</button>
+
+</aside>
+
+<div class="main">
+  <div class="toolbar">
+    <span>Circle = country</span><span>·</span>
+    <span>Colour = continent</span><span>·</span>
+    <span>Size = gov. education spend % GDP</span><span>·</span>
+    <span>Dashed = OLS trend</span>
+    <span class="tb-right">Hover dots for details · Click legend to filter · Sliders zoom wealth range</span>
+  </div>
+  <div id="chart-wrap"><svg id="chart"></svg></div>
+</div>
+</div>
+
+<footer>
+  <span>Data: <b>GDL Mean IWI</b> (Smits &amp; Steendijk 2015) · Wealth: Mean IWI Score · Education: Literacy Rate, Primary Completion %, Secondary Enrolment %, Tertiary Enrolment % · Joined via ISO3 code</span>
+  <span style="margin-left:auto;text-align:right;line-height:1.7"><b style="color:#e8a838;font-size:0.75rem">Name: Monish Lalchandra Patil &nbsp;|&nbsp; K25043918 &nbsp;|&nbsp; MSc Advanced Computing</b><br>7CCSMSDV · Part 3 · KCL 2026</span>
+</footer>
+
+<div id="tooltip"></div>
+
+<script>
+// ══════════════════════════════════════════════════════════════
+// DATA — merged from:
+//   GDL-Mean-International-Wealth-Index-_IWI_-score-of-region-data.csv
+//   world-education-data.csv
+// Join key: ISO3 country code
+// IWI: national-level rows, value c.2017-2018 (fallback nearest year)
+// Education: best available value 2015-2020 (fallback nearest year)
+// Countries with no literacy data excluded (literacy is primary metric)
+// ══════════════════════════════════════════════════════════════
+const DATA = [{"country":"Afghanistan","iso":"AFG","continent":"Asia","iwi":56.5,"literacy":33.8,"govSpend":3.3,"completion":82.9,"pupilTeacher":43.4,"enrolSecondary":53.3,"enrolTertiary":10.0},{"country":"Albania","iso":"ALB","continent":"Europe","iwi":86.2,"literacy":98.8,"govSpend":3.4,"completion":98.8,"pupilTeacher":18.6,"enrolSecondary":102.4,"enrolTertiary":62.0},{"country":"Algeria","iso":"DZA","continent":"Africa","iwi":86.2,"literacy":81.4,"govSpend":6.2,"completion":98.1,"pupilTeacher":23.8,"enrolSecondary":102.7,"enrolTertiary":38.3},{"country":"Angola","iso":"AGO","continent":"Africa","iwi":43.8,"literacy":66.2,"govSpend":3.1,"completion":59.6,"pupilTeacher":50.0,"enrolSecondary":53.6,"enrolTertiary":8.7},{"country":"Armenia","iso":"ARM","continent":"Asia","iwi":87.7,"literacy":100.0,"govSpend":2.8,"completion":94.2,"pupilTeacher":15.4,"enrolSecondary":85.8,"enrolTertiary":45.5},{"country":"Azerbaijan","iso":"AZE","continent":"Europe","iwi":78.2,"literacy":100.0,"govSpend":3.0,"completion":103.3,"pupilTeacher":13.5,"enrolSecondary":84.8,"enrolTertiary":25.5},{"country":"Bangladesh","iso":"BGD","continent":"Asia","iwi":47.3,"literacy":65.0,"govSpend":1.9,"completion":120.1,"pupilTeacher":30.1,"enrolSecondary":62.0,"enrolTertiary":15.6},{"country":"Belarus","iso":"BLR","continent":"Europe","iwi":86.1,"literacy":100.0,"govSpend":4.8,"completion":94.1,"pupilTeacher":17.6,"enrolSecondary":97.5,"enrolTertiary":98.0},{"country":"Benin","iso":"BEN","continent":"Africa","iwi":36.4,"literacy":38.9,"govSpend":3.2,"completion":78.0,"pupilTeacher":45.0,"enrolSecondary":57.4,"enrolTertiary":12.9},{"country":"Botswana","iso":"BWA","continent":"Africa","iwi":62.8,"literacy":86.8,"govSpend":8.4,"completion":91.0,"pupilTeacher":23.7,"enrolSecondary":70.0,"enrolTertiary":27.2},{"country":"Burkina Faso","iso":"BFA","continent":"Africa","iwi":40.6,"literacy":39.0,"govSpend":3.7,"completion":60.7,"pupilTeacher":42.2,"enrolSecondary":33.1,"enrolTertiary":4.9},{"country":"Burundi","iso":"BDI","continent":"Africa","iwi":22.2,"literacy":65.7,"govSpend":7.1,"completion":62.1,"pupilTeacher":43.2,"enrolSecondary":45.3,"enrolTertiary":5.4},{"country":"Cambodia","iso":"KHM","continent":"Asia","iwi":59.9,"literacy":81.0,"govSpend":1.7,"completion":92.2,"pupilTeacher":45.5,"enrolSecondary":49.2,"enrolTertiary":14.6},{"country":"Cameroon","iso":"CMR","continent":"Africa","iwi":45.2,"literacy":72.5,"govSpend":2.7,"completion":74.5,"pupilTeacher":41.5,"enrolSecondary":59.6,"enrolTertiary":17.0},{"country":"Cape Verde","iso":"CPV","continent":"Africa","iwi":76.4,"literacy":87.0,"govSpend":4.8,"completion":94.9,"pupilTeacher":21.9,"enrolSecondary":87.5,"enrolTertiary":20.6},{"country":"Central African Republic","iso":"CAF","continent":"Africa","iwi":16.8,"literacy":37.0,"govSpend":1.9,"completion":37.0,"pupilTeacher":83.4,"enrolSecondary":13.7,"enrolTertiary":2.7},{"country":"Chad","iso":"TCD","continent":"Africa","iwi":20.9,"literacy":26.0,"govSpend":2.3,"completion":38.9,"pupilTeacher":55.5,"enrolSecondary":23.0,"enrolTertiary":3.3},{"country":"China","iso":"CHN","continent":"Asia","iwi":80.5,"literacy":97.0,"govSpend":4.2,"completion":104.9,"pupilTeacher":16.3,"enrolSecondary":93.3,"enrolTertiary":47.4},{"country":"Colombia","iso":"COL","continent":"Americas","iwi":86.6,"literacy":94.0,"govSpend":3.7,"completion":102.4,"pupilTeacher":24.2,"enrolSecondary":97.7,"enrolTertiary":54.8},{"country":"Comoros","iso":"COM","continent":"Africa","iwi":54.6,"literacy":61.7,"govSpend":2.5,"completion":81.4,"pupilTeacher":18.9,"enrolSecondary":57.3,"enrolTertiary":9.6},{"country":"Congo Brazzaville","iso":"COG","continent":"Africa","iwi":53.8,"literacy":80.6,"govSpend":3.1,"completion":70.3,"pupilTeacher":44.4,"enrolSecondary":65.6,"enrolTertiary":11.6},{"country":"Congo DR","iso":"COD","continent":"Africa","iwi":25.3,"literacy":77.0,"govSpend":2.2,"completion":67.5,"pupilTeacher":33.2,"enrolSecondary":43.8,"enrolTertiary":6.1},{"country":"Costa Rica","iso":"CRI","continent":"Americas","iwi":90.4,"literacy":98.0,"govSpend":6.9,"completion":95.1,"pupilTeacher":12.7,"enrolSecondary":117.9,"enrolTertiary":51.7},{"country":"Cote d'Ivoire","iso":"CIV","continent":"Africa","iwi":49.4,"literacy":50.0,"govSpend":3.5,"completion":58.1,"pupilTeacher":42.1,"enrolSecondary":41.7,"enrolTertiary":8.9},{"country":"Cuba","iso":"CUB","continent":"Americas","iwi":76.9,"literacy":97.7,"govSpend":9.0,"completion":95.6,"pupilTeacher":8.9,"enrolSecondary":96.3,"enrolTertiary":36.2},{"country":"Dominican Republic","iso":"DOM","continent":"Americas","iwi":78.6,"literacy":92.0,"govSpend":3.6,"completion":99.7,"pupilTeacher":18.3,"enrolSecondary":79.9,"enrolTertiary":51.7},{"country":"Egypt","iso":"EGY","continent":"Africa","iwi":85.9,"literacy":71.0,"govSpend":3.9,"completion":88.0,"pupilTeacher":23.1,"enrolSecondary":78.6,"enrolTertiary":32.8},{"country":"El Salvador","iso":"SLV","continent":"Americas","iwi":71.5,"literacy":88.0,"govSpend":3.9,"completion":92.8,"pupilTeacher":29.7,"enrolSecondary":70.7,"enrolTertiary":27.2},{"country":"Eswatini","iso":"SWZ","continent":"Africa","iwi":58.6,"literacy":89.3,"govSpend":5.4,"completion":93.2,"pupilTeacher":27.6,"enrolSecondary":79.5,"enrolTertiary":6.2},{"country":"Ethiopia","iso":"ETH","continent":"Africa","iwi":22.6,"literacy":47.5,"govSpend":5.2,"completion":52.8,"pupilTeacher":55.1,"enrolSecondary":34.9,"enrolTertiary":7.7},{"country":"Gabon","iso":"GAB","continent":"Africa","iwi":67.2,"literacy":88.9,"govSpend":2.8,"completion":72.9,"pupilTeacher":24.5,"enrolSecondary":67.1,"enrolTertiary":19.6},{"country":"Gambia","iso":"GMB","continent":"Africa","iwi":60.5,"literacy":51.0,"govSpend":2.2,"completion":60.7,"pupilTeacher":37.1,"enrolSecondary":101.4,"enrolTertiary":2.7},{"country":"Georgia","iso":"GEO","continent":"Asia","iwi":83.3,"literacy":99.0,"govSpend":3.2,"completion":107.1,"pupilTeacher":9.0,"enrolSecondary":106.2,"enrolTertiary":51.2},{"country":"Ghana","iso":"GHA","continent":"Africa","iwi":51.0,"literacy":64.5,"govSpend":3.7,"completion":93.7,"pupilTeacher":31.3,"enrolSecondary":67.1,"enrolTertiary":15.7},{"country":"Guatemala","iso":"GTM","continent":"Americas","iwi":63.7,"literacy":80.2,"govSpend":3.0,"completion":85.1,"pupilTeacher":21.7,"enrolSecondary":54.9,"enrolTertiary":22.1},{"country":"Guinea","iso":"GIN","continent":"Africa","iwi":40.3,"literacy":40.0,"govSpend":2.5,"completion":62.8,"pupilTeacher":47.1,"enrolSecondary":35.7,"enrolTertiary":8.7},{"country":"Guinea-Bissau","iso":"GNB","continent":"Africa","iwi":35.6,"literacy":54.9,"govSpend":2.0,"completion":63.1,"pupilTeacher":51.9,"enrolSecondary":34.8,"enrolTertiary":2.5},{"country":"Guyana","iso":"GUY","continent":"Americas","iwi":77.2,"literacy":85.6,"govSpend":3.9,"completion":105.5,"pupilTeacher":23.2,"enrolSecondary":85.2,"enrolTertiary":11.6},{"country":"Haiti","iso":"HTI","continent":"Americas","iwi":39.7,"literacy":61.7,"govSpend":1.9,"completion":null,"pupilTeacher":null,"enrolSecondary":null,"enrolTertiary":null},{"country":"Honduras","iso":"HND","continent":"Americas","iwi":71.4,"literacy":88.0,"govSpend":6.4,"completion":78.1,"pupilTeacher":29.1,"enrolSecondary":50.0,"enrolTertiary":20.3},{"country":"India","iso":"IND","continent":"Asia","iwi":59.7,"literacy":77.0,"govSpend":4.1,"completion":99.9,"pupilTeacher":31.5,"enrolSecondary":74.9,"enrolTertiary":27.3},{"country":"Indonesia","iso":"IDN","continent":"Asia","iwi":73.1,"literacy":95.0,"govSpend":3.6,"completion":109.5,"pupilTeacher":14.0,"enrolSecondary":88.8,"enrolTertiary":33.0},{"country":"Iraq","iso":"IRQ","continent":"Asia","iwi":86.4,"literacy":83.0,"govSpend":null,"completion":63.2,"pupilTeacher":17.0,"enrolSecondary":50.5,"enrolTertiary":15.5},{"country":"Jamaica","iso":"JAM","continent":"Americas","iwi":79.7,"literacy":80.0,"govSpend":5.5,"completion":90.4,"pupilTeacher":22.0,"enrolSecondary":87.5,"enrolTertiary":26.4},{"country":"Jordan","iso":"JOR","continent":"Asia","iwi":92.2,"literacy":95.4,"govSpend":3.5,"completion":94.3,"pupilTeacher":18.4,"enrolSecondary":88.9,"enrolTertiary":36.6},{"country":"Kazakhstan","iso":"KAZ","continent":"Asia","iwi":83.4,"literacy":99.8,"govSpend":3.3,"completion":100.5,"pupilTeacher":16.2,"enrolSecondary":102.4,"enrolTertiary":49.0},{"country":"Kenya","iso":"KEN","continent":"Africa","iwi":43.1,"literacy":82.9,"govSpend":4.9,"completion":102.1,"pupilTeacher":30.7,"enrolSecondary":57.9,"enrolTertiary":9.3},{"country":"Kiribati","iso":"KIR","continent":"Asia","iwi":43.3,"literacy":98.0,"govSpend":12.1,"completion":90.0,"pupilTeacher":25.7,"enrolSecondary":86.4,"enrolTertiary":null},{"country":"Kuwait","iso":"KWT","continent":"Asia","iwi":94.6,"literacy":96.0,"govSpend":6.0,"completion":95.1,"pupilTeacher":8.9,"enrolSecondary":95.3,"enrolTertiary":58.7},{"country":"Kyrgyzstan","iso":"KGZ","continent":"Asia","iwi":81.3,"literacy":99.6,"govSpend":7.0,"completion":104.0,"pupilTeacher":26.2,"enrolSecondary":90.1,"enrolTertiary":44.7},{"country":"Lao","iso":"LAO","continent":"Asia","iwi":73.7,"literacy":85.0,"govSpend":2.7,"completion":101.1,"pupilTeacher":24.2,"enrolSecondary":62.4,"enrolTertiary":18.2},{"country":"Lebanon","iso":"LBN","continent":"Asia","iwi":68.6,"literacy":93.0,"govSpend":2.1,"completion":68.3,"pupilTeacher":12.2,"enrolSecondary":64.7,"enrolTertiary":38.8},{"country":"Lesotho","iso":"LSO","continent":"Africa","iwi":45.4,"literacy":86.2,"govSpend":7.6,"completion":79.3,"pupilTeacher":33.1,"enrolSecondary":58.6,"enrolTertiary":9.7},{"country":"Liberia","iso":"LBR","continent":"Africa","iwi":31.5,"literacy":48.3,"govSpend":2.1,"completion":60.8,"pupilTeacher":30.4,"enrolSecondary":36.6,"enrolTertiary":11.3},{"country":"Madagascar","iso":"MDG","continent":"Africa","iwi":28.6,"literacy":77.0,"govSpend":2.7,"completion":67.6,"pupilTeacher":41.2,"enrolSecondary":37.9,"enrolTertiary":4.7},{"country":"Malawi","iso":"MWI","continent":"Africa","iwi":27.0,"literacy":62.1,"govSpend":3.4,"completion":35.6,"pupilTeacher":69.5,"enrolSecondary":40.2,"enrolTertiary":0.9},{"country":"Maldives","iso":"MDV","continent":"Asia","iwi":86.5,"literacy":98.0,"govSpend":4.6,"completion":93.4,"pupilTeacher":10.3,"enrolSecondary":76.4,"enrolTertiary":34.8},{"country":"Mali","iso":"MLI","continent":"Africa","iwi":40.6,"literacy":33.0,"govSpend":3.8,"completion":48.5,"pupilTeacher":42.7,"enrolSecondary":40.1,"enrolTertiary":5.3},{"country":"Mauritania","iso":"MRT","continent":"Africa","iwi":43.2,"literacy":65.1,"govSpend":2.8,"completion":66.7,"pupilTeacher":35.8,"enrolSecondary":31.1,"enrolTertiary":5.9},{"country":"Mauritius","iso":"MUS","continent":"Africa","iwi":88.9,"literacy":93.0,"govSpend":4.8,"completion":96.1,"pupilTeacher":18.8,"enrolSecondary":94.0,"enrolTertiary":37.8},{"country":"Mexico","iso":"MEX","continent":"Americas","iwi":94.7,"literacy":94.0,"govSpend":5.1,"completion":106.0,"pupilTeacher":26.9,"enrolSecondary":101.0,"enrolTertiary":32.0},{"country":"Moldova","iso":"MDA","continent":"Europe","iwi":72.2,"literacy":99.6,"govSpend":5.8,"completion":107.1,"pupilTeacher":17.5,"enrolSecondary":105.1,"enrolTertiary":52.1},{"country":"Mongolia","iso":"MNG","continent":"Asia","iwi":68.7,"literacy":96.9,"govSpend":4.4,"completion":99.2,"pupilTeacher":28.2,"enrolSecondary":91.1,"enrolTertiary":71.4},{"country":"Montenegro","iso":"MNE","continent":"Europe","iwi":92.2,"literacy":98.5,"govSpend":null,"completion":99.9,"pupilTeacher":null,"enrolSecondary":91.9,"enrolTertiary":63.9},{"country":"Morocco","iso":"MAR","continent":"Africa","iwi":91.7,"literacy":77.3,"govSpend":5.1,"completion":95.7,"pupilTeacher":25.9,"enrolSecondary":78.5,"enrolTertiary":28.7},{"country":"Mozambique","iso":"MOZ","continent":"Africa","iwi":28.4,"literacy":56.0,"govSpend":6.0,"completion":51.8,"pupilTeacher":54.7,"enrolSecondary":34.8,"enrolTertiary":6.8},{"country":"Myanmar","iso":"MMR","continent":"Asia","iwi":48.6,"literacy":75.6,"govSpend":2.2,"completion":103.6,"pupilTeacher":22.0,"enrolSecondary":67.0,"enrolTertiary":20.4},{"country":"Namibia","iso":"NAM","continent":"Africa","iwi":54.2,"literacy":92.2,"govSpend":9.9,"completion":100.3,"pupilTeacher":25.1,"enrolSecondary":63.0,"enrolTertiary":20.0},{"country":"Nepal","iso":"NPL","continent":"Asia","iwi":55.5,"literacy":65.5,"govSpend":3.3,"completion":110.8,"pupilTeacher":23.1,"enrolSecondary":68.9,"enrolTertiary":13.2},{"country":"Nicaragua","iso":"NIC","continent":"Americas","iwi":55.6,"literacy":82.6,"govSpend":4.1,"completion":80.7,"pupilTeacher":30.2,"enrolSecondary":69.7,"enrolTertiary":17.3},{"country":"Niger","iso":"NER","continent":"Africa","iwi":23.6,"literacy":38.1,"govSpend":4.5,"completion":70.9,"pupilTeacher":36.6,"enrolSecondary":20.9,"enrolTertiary":3.4},{"country":"Nigeria","iso":"NGA","continent":"Africa","iwi":44.3,"literacy":58.2,"govSpend":0.4,"completion":73.0,"pupilTeacher":37.6,"enrolSecondary":45.6,"enrolTertiary":11.6},{"country":"North Macedonia","iso":"MKD","continent":"Europe","iwi":91.8,"literacy":97.6,"govSpend":3.3,"completion":95.6,"pupilTeacher":14.4,"enrolSecondary":85.0,"enrolTertiary":42.1},{"country":"Pakistan","iso":"PAK","continent":"Asia","iwi":64.0,"literacy":59.0,"govSpend":2.4,"completion":57.8,"pupilTeacher":46.3,"enrolSecondary":35.2,"enrolTertiary":8.6},{"country":"Palestine","iso":"PSE","continent":"Asia","iwi":87.0,"literacy":96.0,"govSpend":4.7,"completion":95.9,"pupilTeacher":24.0,"enrolSecondary":86.9,"enrolTertiary":46.6},{"country":"Panama","iso":"PAN","continent":"Americas","iwi":63.2,"literacy":95.0,"govSpend":3.4,"completion":89.9,"pupilTeacher":21.9,"enrolSecondary":77.0,"enrolTertiary":47.9},{"country":"Papua New Guinea","iso":"PNG","continent":"Asia","iwi":28.2,"literacy":70.1,"govSpend":1.7,"completion":73.7,"pupilTeacher":35.5,"enrolSecondary":44.4,"enrolTertiary":2.0},{"country":"Paraguay","iso":"PRY","continent":"Americas","iwi":84.1,"literacy":96.0,"govSpend":3.3,"completion":95.7,"pupilTeacher":24.2,"enrolSecondary":82.4,"enrolTertiary":37.8},{"country":"Peru","iso":"PER","continent":"Americas","iwi":66.9,"literacy":94.0,"govSpend":4.0,"completion":101.7,"pupilTeacher":18.0,"enrolSecondary":99.6,"enrolTertiary":73.3},{"country":"Philippines","iso":"PHL","continent":"Asia","iwi":68.5,"literacy":98.0,"govSpend":2.8,"completion":104.4,"pupilTeacher":30.3,"enrolSecondary":86.6,"enrolTertiary":38.1},{"country":"Rwanda","iso":"RWA","continent":"Africa","iwi":28.8,"literacy":73.0,"govSpend":3.6,"completion":63.2,"pupilTeacher":58.3,"enrolSecondary":39.4,"enrolTertiary":7.5},{"country":"Samoa","iso":"WSM","continent":"Asia","iwi":83.0,"literacy":98.0,"govSpend":4.6,"completion":103.4,"pupilTeacher":30.2,"enrolSecondary":84.1,"enrolTertiary":12.6},{"country":"Sao Tome & Principe","iso":"STP","continent":"Africa","iwi":55.9,"literacy":87.4,"govSpend":4.7,"completion":88.8,"pupilTeacher":38.8,"enrolSecondary":82.4,"enrolTertiary":12.9},{"country":"Saudi Arabia","iso":"SAU","continent":"Asia","iwi":86.4,"literacy":95.0,"govSpend":5.1,"completion":100.3,"pupilTeacher":10.9,"enrolSecondary":103.3,"enrolTertiary":56.6},{"country":"Senegal","iso":"SEN","continent":"Africa","iwi":61.1,"literacy":43.6,"govSpend":5.5,"completion":59.0,"pupilTeacher":32.1,"enrolSecondary":51.3,"enrolTertiary":10.9},{"country":"Serbia","iso":"SRB","continent":"Europe","iwi":91.3,"literacy":99.0,"govSpend":3.6,"completion":101.9,"pupilTeacher":15.2,"enrolSecondary":97.2,"enrolTertiary":59.0},{"country":"Sierra Leone","iso":"SLE","continent":"Africa","iwi":30.9,"literacy":44.8,"govSpend":2.9,"completion":59.1,"pupilTeacher":33.8,"enrolSecondary":38.5,"enrolTertiary":1.9},{"country":"South Africa","iso":"ZAF","continent":"Africa","iwi":72.3,"literacy":94.0,"govSpend":5.5,"completion":96.1,"pupilTeacher":30.3,"enrolSecondary":110.2,"enrolTertiary":18.9},{"country":"Sudan","iso":"SDN","continent":"Africa","iwi":39.9,"literacy":60.7,"govSpend":2.0,"completion":63.0,"pupilTeacher":null,"enrolSecondary":47.6,"enrolTertiary":17.2},{"country":"Suriname","iso":"SUR","continent":"Americas","iwi":84.7,"literacy":95.0,"govSpend":5.5,"completion":83.6,"pupilTeacher":13.3,"enrolSecondary":73.0,"enrolTertiary":8.8},{"country":"Tajikistan","iso":"TJK","continent":"Asia","iwi":72.5,"literacy":99.7,"govSpend":5.0,"completion":92.2,"pupilTeacher":22.3,"enrolSecondary":87.3,"enrolTertiary":26.5},{"country":"Tanzania","iso":"TZA","continent":"Africa","iwi":33.8,"literacy":78.0,"govSpend":4.2,"completion":64.7,"pupilTeacher":41.8,"enrolSecondary":27.2,"enrolTertiary":4.2},{"country":"Thailand","iso":"THA","continent":"Asia","iwi":86.5,"literacy":93.0,"govSpend":3.9,"completion":98.3,"pupilTeacher":16.9,"enrolSecondary":126.0,"enrolTertiary":49.5},{"country":"Timor-Leste","iso":"TLS","continent":"Asia","iwi":53.1,"literacy":65.8,"govSpend":6.3,"completion":101.4,"pupilTeacher":27.7,"enrolSecondary":73.1,"enrolTertiary":30.8},{"country":"Togo","iso":"TGO","continent":"Africa","iwi":41.5,"literacy":64.0,"govSpend":3.7,"completion":93.8,"pupilTeacher":44.2,"enrolSecondary":61.2,"enrolTertiary":11.0},{"country":"Tonga","iso":"TON","continent":"Asia","iwi":81.9,"literacy":91.1,"govSpend":5.1,"completion":101.1,"pupilTeacher":21.6,"enrolSecondary":103.3,"enrolTertiary":21.3},{"country":"Trinidad & Tobago","iso":"TTO","continent":"Americas","iwi":88.0,"literacy":97.9,"govSpend":4.5,"completion":84.9,"pupilTeacher":17.6,"enrolSecondary":87.0,"enrolTertiary":11.5},{"country":"Tunisia","iso":"TUN","continent":"Africa","iwi":84.7,"literacy":79.5,"govSpend":6.2,"completion":97.3,"pupilTeacher":15.8,"enrolSecondary":86.8,"enrolTertiary":33.1},{"country":"Turkey","iso":"TUR","continent":"Asia","iwi":88.6,"literacy":96.0,"govSpend":4.3,"completion":98.8,"pupilTeacher":18.4,"enrolSecondary":107.2,"enrolTertiary":95.6},{"country":"Turkmenistan","iso":"TKM","continent":"Asia","iwi":83.7,"literacy":99.4,"govSpend":3.1,"completion":110.1,"pupilTeacher":null,"enrolSecondary":85.9,"enrolTertiary":13.0},{"country":"Uganda","iso":"UGA","continent":"Africa","iwi":29.6,"literacy":69.1,"govSpend":2.3,"completion":53.3,"pupilTeacher":42.9,"enrolSecondary":26.3,"enrolTertiary":4.9},{"country":"Ukraine","iso":"UKR","continent":"Europe","iwi":82.1,"literacy":100.0,"govSpend":5.7,"completion":88.6,"pupilTeacher":12.4,"enrolSecondary":90.5,"enrolTertiary":76.9},{"country":"Uruguay","iso":"URY","continent":"Americas","iwi":87.7,"literacy":99.0,"govSpend":4.2,"completion":100.7,"pupilTeacher":11.8,"enrolSecondary":108.0,"enrolTertiary":57.8},{"country":"Vanuatu","iso":"VUT","continent":"Asia","iwi":46.3,"literacy":89.1,"govSpend":5.6,"completion":95.1,"pupilTeacher":26.6,"enrolSecondary":53.4,"enrolTertiary":4.9},{"country":"Venezuela","iso":"VEN","continent":"Americas","iwi":94.0,"literacy":97.0,"govSpend":6.9,"completion":95.0,"pupilTeacher":null,"enrolSecondary":89.1,"enrolTertiary":78.7},{"country":"Vietnam","iso":"VNM","continent":"Asia","iwi":77.7,"literacy":96.0,"govSpend":3.4,"completion":97.2,"pupilTeacher":19.2,"enrolSecondary":88.2,"enrolTertiary":31.1},{"country":"Yemen","iso":"YEM","continent":"Asia","iwi":58.1,"literacy":54.1,"govSpend":5.5,"completion":65.5,"pupilTeacher":26.9,"enrolSecondary":47.2,"enrolTertiary":9.3},{"country":"Zambia","iso":"ZMB","continent":"Africa","iwi":36.2,"literacy":71.1,"govSpend":4.6,"completion":82.6,"pupilTeacher":42.7,"enrolSecondary":null,"enrolTertiary":4.0},{"country":"Zimbabwe","iso":"ZWE","continent":"Africa","iwi":44.3,"literacy":93.2,"govSpend":5.8,"completion":91.0,"pupilTeacher":36.4,"enrolSecondary":51.8,"enrolTertiary":10.6}];
+
+const COLORS = { Africa:"#d4694a", Asia:"#3aaa78", Americas:"#c99b2e", Europe:"#5b6bc8" };
+const CONTS  = ["Africa","Asia","Americas","Europe"];
+const METRICS = {
+  literacy:       { label:"Literacy Rate — Adult Total (%)",    ymax:105 },
+  completion:     { label:"School Enrolment — Primary (%)",     ymax:130 },
+  enrolSecondary: { label:"School Enrolment — Secondary (%)",   ymax:135 },
+  enrolTertiary:  { label:"School Enrolment — Tertiary (%)",    ymax:105 },
+};
+
+// Outliers to annotate
+const ANNS = {
+  "Cuba":     { dx:-12, dy:-24, anchor:"end",   txt:["Cuba — high literacy","modest IWI, high gov. spend"] },
+  "Nigeria":  { dx:12,  dy:16,  anchor:"start", txt:["Nigeria — lowest gov.","spend (0.4% GDP)"] },
+  "Kiribati": { dx:14,  dy:-22, anchor:"start", txt:["Kiribati — 12% GDP gov.","spend, high literacy"] },
+  "Senegal":  { dx:14,  dy:10,  anchor:"start", txt:["Senegal — low literacy","despite decent IWI"] },
+};
+
+const mean = arr => arr.length ? arr.reduce((a,b)=>a+b,0)/arr.length : 0;
+function pearson(xs,ys){
+  const mx=mean(xs),my=mean(ys);
+  const n=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0);
+  const dx=Math.sqrt(xs.reduce((s,x)=>s+(x-mx)**2,0));
+  const dy=Math.sqrt(ys.reduce((s,y)=>s+(y-my)**2,0));
+  return dx&&dy?n/(dx*dy):0;
+}
+function linReg(pts, yk){
+  const xs=pts.map(d=>d.iwi),ys=pts.map(d=>d[yk]);
+  const mx=mean(xs),my=mean(ys);
+  const b=xs.reduce((s,x,i)=>s+(x-mx)*(ys[i]-my),0)/xs.reduce((s,x)=>s+(x-mx)**2,1e-9);
+  const a=my-b*mx;
+  return {predict:x=>a+b*x,a,b};
+}
+
+let st = {
+  conts: new Set(CONTS), iwiMin:0, iwiMax:100,
+  yKey:"literacy", trend:true, sized:true,
+  search:"", mode:"scatter", hov:null
+};
+
+// ── Legend ──
+const legEl = document.getElementById("legend");
+CONTS.forEach(c=>{
+  const n=DATA.filter(d=>d.continent===c).length;
+  const el=document.createElement("div");
+  el.className="leg-item"; el.dataset.c=c;
+  el.innerHTML=`<div class="leg-dot" style="background:${COLORS[c]}"></div><span>${c}</span><span class="leg-ct">${n}</span>`;
+  el.addEventListener("click",()=>{
+    if(st.conts.size===CONTS.length) st.conts=new Set([c]);
+    else if(st.conts.has(c)&&st.conts.size===1) st.conts=new Set(CONTS);
+    else { st.conts.has(c)?st.conts.delete(c):st.conts.add(c); }
+    syncLeg(); draw();
+  });
+  legEl.appendChild(el);
+});
+function syncLeg(){ document.querySelectorAll(".leg-item").forEach(e=>e.classList.toggle("muted",!st.conts.has(e.dataset.c))); }
+
+// ── Controls ──
+document.getElementById("searchBox").addEventListener("input",function(){ st.search=this.value.toLowerCase().trim(); draw(); });
+document.getElementById("sl-min").addEventListener("input",function(){
+  st.iwiMin=+this.value; if(st.iwiMin>st.iwiMax){st.iwiMax=st.iwiMin;document.getElementById("sl-max").value=st.iwiMax;document.getElementById("lbl-max").textContent=st.iwiMax;}
+  document.getElementById("lbl-min").textContent=st.iwiMin; draw();
+});
+document.getElementById("sl-max").addEventListener("input",function(){
+  st.iwiMax=+this.value; if(st.iwiMax<st.iwiMin){st.iwiMin=st.iwiMax;document.getElementById("sl-min").value=st.iwiMin;document.getElementById("lbl-min").textContent=st.iwiMin;}
+  document.getElementById("lbl-max").textContent=st.iwiMax; draw();
+});
+document.getElementById("yMetric").addEventListener("change",function(){ st.yKey=this.value; draw(); });
+
+function mkTog(id,key){ const e=document.getElementById(id); e.addEventListener("click",()=>{st[key]=!st[key];e.classList.toggle("on",st[key]);draw();}); }
+mkTog("tog-trend","trend"); mkTog("tog-size","sized");
+
+document.getElementById("btn-scatter").addEventListener("click",()=>{
+  st.mode="scatter"; document.getElementById("btn-scatter").classList.add("active"); document.getElementById("btn-residual").classList.remove("active"); draw();
+});
+document.getElementById("btn-residual").addEventListener("click",()=>{
+  st.mode="residual"; document.getElementById("btn-residual").classList.add("active"); document.getElementById("btn-scatter").classList.remove("active"); draw();
+});
+document.getElementById("resetBtn").addEventListener("click",()=>{
+  st={conts:new Set(CONTS),iwiMin:0,iwiMax:100,yKey:"literacy",trend:true,sized:true,search:"",mode:"scatter",hov:null};
+  document.getElementById("searchBox").value="";
+  document.getElementById("sl-min").value=0; document.getElementById("lbl-min").textContent=0;
+  document.getElementById("sl-max").value=100; document.getElementById("lbl-max").textContent=100;
+  document.getElementById("yMetric").value="literacy";
+  document.getElementById("tog-trend").classList.add("on"); document.getElementById("tog-size").classList.add("on");
+  document.getElementById("btn-scatter").classList.add("active"); document.getElementById("btn-residual").classList.remove("active");
+  syncLeg(); draw();
+});
+
+// ── Stats panel ──
+function updateStats(vis){
+  document.getElementById("st-n").textContent=vis.length;
+  if(!vis.length){["st-lit","st-iwi","st-r"].forEach(id=>document.getElementById(id).textContent="—");return;}
+  const ys=vis.map(d=>d[st.yKey]), xs=vis.map(d=>d.iwi);
+  document.getElementById("st-lit").textContent=mean(ys).toFixed(1)+"%";
+  document.getElementById("st-lit-r").textContent=`${d3.min(ys).toFixed(0)}–${d3.max(ys).toFixed(0)}%`;
+  document.getElementById("st-iwi").textContent=mean(xs).toFixed(1);
+  document.getElementById("st-iwi-r").textContent=`${d3.min(xs)}–${d3.max(xs)}`;
+  document.getElementById("st-r").textContent=pearson(xs,ys).toFixed(3);
+}
+
+// ── Tooltip ──
+const tip=document.getElementById("tooltip");
+function showTip(ev,d,reg){
+  const yv=d[st.yKey], pred=reg?reg.predict(d.iwi):null;
+  const gap=pred!=null&&yv!=null?(yv-pred).toFixed(1):null;
+  tip.innerHTML=`<strong>${d.country}</strong><div class="tc">${d.continent} · ${d.iso}</div>
+    <div class="tr"><span>IWI Score</span><span class="tv">${d.iwi}</span></div>
+    <div class="tr"><span>${METRICS[st.yKey].label.replace(" (%)","")}</span><span class="tv">${yv!=null?yv+"%":"N/A"}</span></div>
+    <div class="tr"><span>Gov. Ed. Spend</span><span class="tv">${d.govSpend!=null?d.govSpend+"% GDP":"N/A"}</span></div>
+    ${gap!==null?`<div class="tg">${+gap>=0?"▲ +":"▼ "}${gap}% vs wealth-predicted${+gap>=5?" → policy overperformer":+gap<=-5?" → policy underperformer":""}</div>`:""}`;
+  const tx=Math.min(ev.clientX+14,window.innerWidth-215), ty=Math.min(ev.clientY-8,window.innerHeight-150);
+  tip.style.left=tx+"px"; tip.style.top=ty+"px"; tip.style.opacity=1;
+}
+function hideTip(){ tip.style.opacity=0; }
+
+// ── DRAW ──
+const svg=d3.select("#chart");
+function draw(){
+  const wrap=document.getElementById("chart-wrap");
+  const W=wrap.clientWidth, H=wrap.clientHeight;
+  if(!W||!H) return;
+  const m={top:22,right:26,bottom:50,left:56};
+  const iw=W-m.left-m.right, ih=H-m.top-m.bottom;
+  svg.attr("width",W).attr("height",H).selectAll("*").remove();
+  const g=svg.append("g").attr("transform",`translate(${m.left},${m.top})`);
+
+  // filtered set
+  const vis=DATA.filter(d=>st.conts.has(d.continent)&&d.iwi>=st.iwiMin&&d.iwi<=st.iwiMax&&d[st.yKey]!=null);
+  // global regression on all data (for residuals)
+  const allValid=DATA.filter(d=>d[st.yKey]!=null);
+  const regGlobal=linReg(allValid,st.yKey);
+  const regVis=vis.length>2?linReg(vis,st.yKey):null;
+
+  updateStats(vis);
+
+  const xSc=d3.scaleLinear().domain([0,100]).range([0,iw]);
+  let yDom;
+  if(st.mode==="residual"){
+    const rs=vis.map(d=>d[st.yKey]-regGlobal.predict(d.iwi));
+    const ext=d3.extent(rs); const pad=Math.max(12,Math.abs(ext[0]),Math.abs(ext[1]))+5;
+    yDom=[-pad,pad];
+  } else { yDom=[0,METRICS[st.yKey].ymax]; }
+  const ySc=d3.scaleLinear().domain(yDom).range([ih,0]);
+
+  const govAll=DATA.filter(d=>d.govSpend!=null).map(d=>d.govSpend);
+  const rSc=d3.scaleSqrt().domain(d3.extent(govAll)).range(st.sized?[3.5,14]:[6,6]);
+  const govMean=mean(govAll);
+
+  // grids
+  g.append("g").attr("class","grid").call(d3.axisLeft(ySc).ticks(6).tickSize(-iw).tickFormat("")).call(gg=>gg.select(".domain").remove());
+  g.append("g").attr("class","grid").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(xSc).ticks(8).tickSize(-ih).tickFormat("")).call(gg=>gg.select(".domain").remove());
+
+  // axes
+  g.append("g").attr("transform",`translate(0,${ih})`).call(d3.axisBottom(xSc).ticks(8))
+    .call(gg=>{gg.select(".domain").attr("stroke","#ccc");gg.selectAll(".tick line").attr("stroke","#ddd");});
+  g.append("g").call(d3.axisLeft(ySc).ticks(6).tickFormat(d=>st.mode==="residual"?(d>0?"+":"")+d+"%":d+"%"))
+    .call(gg=>{gg.select(".domain").attr("stroke","#ccc");gg.selectAll(".tick line").attr("stroke","#ddd");});
+
+  // axis labels
+  g.append("text").attr("class","ax-lbl").attr("x",iw/2).attr("y",ih+40).attr("text-anchor","middle").text("IWI Score (Wealth) →");
+  const yLbl=st.mode==="residual"?`Residual vs wealth-predicted ${METRICS[st.yKey].label}`:`← ${METRICS[st.yKey].label}`;
+  g.append("text").attr("class","ax-lbl").attr("transform","rotate(-90)").attr("x",-ih/2).attr("y",-44).attr("text-anchor","middle").text(yLbl);
+
+  // residual zero line
+  if(st.mode==="residual"){
+    g.append("line").attr("x1",0).attr("y1",ySc(0)).attr("x2",iw).attr("y2",ySc(0)).attr("stroke","#aaa").attr("stroke-dasharray","6 3").attr("stroke-width",1.4);
+    g.append("text").attr("x",3).attr("y",ySc(0)-5).attr("font-size",9.5).attr("fill","#3aaa78").text("▲ Overperforming (above wealth-predicted)");
+    g.append("text").attr("x",3).attr("y",ySc(0)+13).attr("font-size",9.5).attr("fill","#d4694a").text("▼ Underperforming");
+  }
+
+  // trend line
+  if(st.trend&&regVis&&vis.length>2&&st.mode==="scatter"){
+    const x0=st.iwiMin,x1=st.iwiMax;
+    g.append("line").attr("x1",xSc(x0)).attr("y1",ySc(regVis.predict(x0))).attr("x2",xSc(x1)).attr("y2",ySc(regVis.predict(x1)))
+      .attr("stroke","#7077b8").attr("stroke-width",1.8).attr("stroke-dasharray","7 4").attr("opacity",.65);
+    g.append("text").attr("x",xSc((x0+x1)/2)+10).attr("y",ySc(regVis.predict((x0+x1)/2))-8)
+      .attr("font-size",9.5).attr("fill","#7077b8").attr("font-style","italic").text("OLS trend");
+  }
+
+  // highlight logic
+  const isHi=d=>{
+    if(st.hov) return d.country===st.hov;
+    if(st.search) return d.country.toLowerCase().includes(st.search);
+    return true;
+  };
+
+  // dots
+  const yFn=d=>st.mode==="residual"?ySc(d[st.yKey]-regGlobal.predict(d.iwi)):ySc(d[st.yKey]);
+  g.selectAll(".dot").data(vis.sort((a,b)=>(a.govSpend||govMean)-(b.govSpend||govMean))).join("circle")
+    .attr("class","dot")
+    .attr("cx",d=>xSc(d.iwi)).attr("cy",yFn)
+    .attr("r",d=>rSc(d.govSpend!=null?d.govSpend:govMean))
+    .attr("fill",d=>COLORS[d.continent])
+    .attr("stroke",d=>d3.color(COLORS[d.continent]).darker(.5))
+    .attr("stroke-width",d=>(st.search&&isHi(d))||d.country===st.hov?3:1.2)
+    .attr("opacity",d=>isHi(d)?.86:.06)
+    .on("mousemove",(ev,d)=>{ st.hov=d.country; showTip(ev,d,regGlobal); draw(); })
+    .on("mouseleave",()=>{ st.hov=null; hideTip(); draw(); });
+
+  // annotations (scatter only)
+  if(st.mode==="scatter"){
+    Object.entries(ANNS).forEach(([name,cfg])=>{
+      const d=vis.find(v=>v.country===name); if(!d) return;
+      const cx=xSc(d.iwi),cy=yFn(d),tx=cx+cfg.dx,ty=cy+cfg.dy;
+      g.append("line").attr("x1",cx).attr("y1",cy).attr("x2",(cx+tx)/2).attr("y2",(cy+ty)/2)
+        .attr("stroke","#bbb").attr("stroke-dasharray","3 2").attr("stroke-width",1);
+      const tg=g.append("text").attr("x",tx).attr("y",ty).attr("text-anchor",cfg.anchor)
+        .attr("font-size",9).attr("fill","#888");
+      cfg.txt.forEach((l,i)=>tg.append("tspan").attr("x",tx).attr("dy",i===0?0:10).text(l));
+    });
+  }
+
+  // size legend
+  if(st.sized){
+    const szG=g.append("g").attr("transform",`translate(${iw-108},${ih-80})`);
+    szG.append("rect").attr("x",-5).attr("y",-13).attr("width",113).attr("height",86).attr("fill","#faf9f7").attr("rx",5).attr("stroke","#eee");
+    szG.append("text").attr("y",-1).attr("font-size",8.5).attr("fill","#bbb").text("● Size = Gov. Ed. Spend % GDP");
+    [[1.9,"Low (~2%)"],[9,"High (~9%)"]].forEach(([v,lbl],i)=>{
+      const r=rSc(v);
+      szG.append("circle").attr("cx",r+2).attr("cy",18+i*30).attr("r",r).attr("fill","#ccc").attr("stroke","#aaa").attr("fill-opacity",.5);
+      szG.append("text").attr("x",r*2+8).attr("y",22+i*30).attr("font-size",8.5).attr("fill","#999").text(lbl);
+    });
+  }
+}
+
+new ResizeObserver(()=>draw()).observe(document.getElementById("chart-wrap"));
+syncLeg(); draw();
+</script>
+</body>
+</html>
